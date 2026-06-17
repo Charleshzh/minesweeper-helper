@@ -9,6 +9,7 @@ from textual.widget import Widget
 from textual.reactive import reactive
 from textual import events
 from textual.strip import Strip
+from rich.segment import Segment
 from rich.text import Text, Span
 from rich.style import Style
 from rich.color import Color
@@ -63,8 +64,8 @@ class MinesweeperGrid(Widget):
     board: reactive[Optional[Board]] = reactive(None)
     probabilities: reactive[Dict[Tuple[int, int], float]] = reactive({})
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
         self._cells: list[list[GridCell]] = []
         self._rows = 0
         self._cols = 0
@@ -152,26 +153,25 @@ class MinesweeperGrid(Widget):
         if not row:
             return Strip.blank(self.size.width)
 
-        cell_width = 3  # 每格 2 字符 + 1 分隔
-
-        # 计算可以显示的列数
+        cell_width = 3
         max_cols = min(len(row), max(1, self.size.width // cell_width))
 
-        text = Text()
+        # 直接拼接字符串，Textual 会自动处理宽度对齐
+        parts: list[str] = []
         for c in range(max_cols):
             gc = row[c]
-            style = Style(color=Color.parse(gc.fg_color), bgcolor=Color.parse(gc.bg_color), bold=gc.bold)
-            text.append(f"{gc.text:>2}", style)
+            parts.append(f"{gc.text:>2}")
             if c < max_cols - 1:
-                text.append(" ")
+                parts.append(" ")
 
-        return Strip(text.render(self.size.width))
+        line = "".join(parts)
+        return Strip([Segment(line)])
 
 
 class ProbabilityLegend(Static):
     """概率图例."""
 
-    def render(self) -> Strip:
+    def render(self) -> Text:
         text = Text()
         text.append("  ", style=Style(bgcolor=Color.parse("#00cc00")))
         text.append(" 安全 ", style=Style(color=Color.parse("#000000"), bgcolor=Color.parse("#00cc00")))
@@ -181,7 +181,7 @@ class ProbabilityLegend(Static):
         text.append(" 中危 ", style=Style(color=Color.parse("#000000"), bgcolor=Color.parse("#ff8800")))
         text.append("  ", style=Style(bgcolor=Color.parse("#ff0000")))
         text.append(" 高危 ", style=Style(color=Color.parse("#ffffff"), bgcolor=Color.parse("#ff0000")))
-        return Strip(text.render(self.size.width))
+        return text
 
 
 class StatusBar(Static):
@@ -190,13 +190,15 @@ class StatusBar(Static):
     status_text: reactive[str] = reactive("就绪")
     mine_count: reactive[str] = reactive("?")
     safe_count: reactive[str] = reactive("?")
+    timer_text: reactive[str] = reactive("0s")
 
-    def render(self) -> Strip:
+    def render(self) -> Text:
         text = Text()
         text.append(f" 状态: {self.status_text}  ", style=Style(color=Color.parse("#ffffff")))
-        text.append(f"│ 剩余雷数: {self.mine_count}  ", style=Style(color=Color.parse("#ff4444")))
+        text.append(f"│ 雷: {self.mine_count}  ", style=Style(color=Color.parse("#ff4444")))
+        text.append(f"│ 计时: {self.timer_text}  ", style=Style(color=Color.parse("#ffaa00")))
         text.append(f"│ 安全格: {self.safe_count}  ", style=Style(color=Color.parse("#44ff44")))
-        return Strip(text.render(self.size.width))
+        return text
 
 
 class MinesweeperTUI(App):
@@ -289,7 +291,8 @@ class MinesweeperTUI(App):
         """启动时设置定时器，周期性刷新盘面."""
         self.set_interval(1.0, self.refresh_board)
 
-    def update_board(self, board: Board, probabilities: Dict[Tuple[int, int], float]) -> None:
+    def update_board(self, board: Board, probabilities: Dict[Tuple[int, int], float],
+                     timer: int = 0) -> None:
         """从外部更新棋盘状态."""
         self._board = board
         self._probabilities = probabilities
@@ -306,6 +309,7 @@ class MinesweeperTUI(App):
             if board.grid[r][c].is_flagged
         )
         status.mine_count = f"{total_mines - flagged}/{total_mines}"
+        status.timer_text = f"{timer}s"
 
         safe_cells = sum(1 for p in probabilities.values() if p == 0.0)
         status.safe_count = str(safe_cells)
@@ -314,7 +318,7 @@ class MinesweeperTUI(App):
         # 更新信息面板
         info = self.query_one("#info-panel", Label)
         lines = [
-            f"棋盘: {board.cols}×{board.rows}  |  总雷数: {total_mines}",
+            f"棋盘: {board.cols}×{board.rows}  |  总雷数: {total_mines}  |  计时: {timer}s",
             f"已标记: {flagged}  |  已打开: {sum(1 for r in range(board.rows) for c in range(board.cols) if board.grid[r][c].is_opened)}",
             f"前线格: {sum(1 for r in range(board.rows) for c in range(board.cols) if board.grid[r][c].is_frontier)}",
         ]

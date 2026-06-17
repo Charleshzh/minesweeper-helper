@@ -1,23 +1,15 @@
-19:44:57:162 preferences saved
-19:34:59:635 close preferences window
-19:34:59:634 preferences applied
-19:34:59:632 preferences loaded
-19:34:59:522 preferences saved
-19:33:49:318 close preferences window
-19:33:49:318 preferences applied
-19:33:49:316 preferences loaded
-19:33:49:218 preferences saved
-19:27:56:628 ---
-19:27:56:627 who of them got the skills to test me?
-19:27:56:627 ---
-19:27:56:626 warp field stabilized. opening gate to the minesweeper world
-19:27:56:625 encrypt_engine test ok
-19:27:56:624 encrypt_engine testing ...
-19:27:56:623 ---
-19:27:56:623 language  | 00000804
-19:27:56:621 timezone  | 中国标准时间 (GMT +8:00)
-19:27:56:621 platform  | Windows NT 6.2 build 9200, 
-19:27:56:620 memory    | 2047,0 of 2047,0 MB RAM free
-19:27:56:620 cpu speed | run the command get_cpu_speed
-19:27:56:619 date      | Wed, 17.06.2026, process 0x00050970 launched
-19:27:56:614 path      | D:\PYTHON\MIMESWEEPERHELPER\ARBITER\
+06:34:54:194 preferences saved
+06:34:31:521 ---
+06:34:31:520 who of them got the skills to test me?
+06:34:31:519 ---
+06:34:31:518 warp field stabilized. opening gate to the minesweeper world
+06:34:31:517 encrypt_engine test ok
+06:34:31:516 encrypt_engine testing ...
+06:34:31:516 ---
+06:34:31:514 language  | 00000804
+06:34:31:510 timezone  | 中国标准时间 (GMT +8:00)
+06:34:31:509 platform  | Windows NT 6.2 build 9200, 
+06:34:31:508 memory    | 2047,0 of 2047,0 MB RAM free
+06:34:31:508 cpu speed | run the command get_cpu_speed
+06:34:31:506 date      | Thu, 18.06.2026, process 0x00240FD2 launched
+06:34:31:492 path      | D:\PYTHON\MIMESWEEPERHELPER\ARBITER\

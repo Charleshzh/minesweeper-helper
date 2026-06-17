@@ -95,7 +95,7 @@ class BoardDetector:
         img_h, img_w = gray.shape
 
         # ── A. 找灰色面板 ──────────────────────────────────
-        panel_mask = cv2.inRange(gray, 135, 220)
+        panel_mask = cv2.inRange(gray, np.array(135), np.array(220))
         kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))
         panel_mask = cv2.morphologyEx(panel_mask, cv2.MORPH_CLOSE, kernel)
 
@@ -163,21 +163,32 @@ class BoardDetector:
         return 2 <= self._rows <= 50 and 2 <= self._cols <= 50
 
     def _snap_standard_size(self) -> None:
-        """如果检测尺寸非常接近标准扫雷尺寸，校正到标准值。
+        """如果检测尺寸非常接近标准扫雷尺寸，校正到标准值.
 
         面板边框可能与网格同周期对齐，导致多检测 1 行/列。
-        标准尺寸覆盖 Arbiter 全部模式：8 ≤ rows/cols ≤ 30.
+        Arbiter 标准尺寸: 初级 8/9, 中级 16, 高级 16×30.
+        自定义模式允许 8~30 任意组合，但整十数(10/20/30)和 8/9/16 最常见。
         """
-        all_standard = set(range(8, 31))
+        # 优先匹配常见标准尺寸，否则允许 8~30 范围
+        preferred = {8, 9, 16, 30}
+        full_range = set(range(8, 31))
 
         def _snap(val: int) -> int:
-            if val in all_standard:
+            if val in preferred:
                 return val
-            if val - 1 in all_standard:
+            # ±1 修正到 preferred
+            if val - 1 in preferred:
                 return val - 1
-            if val + 1 in all_standard:
+            if val + 1 in preferred:
                 return val + 1
-            return val  # 保持原值
+            # 放宽到 full_range
+            if val in full_range:
+                return val
+            if val - 1 in full_range:
+                return val - 1
+            if val + 1 in full_range:
+                return val + 1
+            return val
 
         self._rows = _snap(self._rows)
         self._cols = _snap(self._cols)
@@ -400,93 +411,83 @@ class BoardDetector:
     # ── 单元格分类 ───────────────────────────────────────────
 
     def classify_cell(self, cell_img: np.ndarray) -> int:
-        """分类单个单元格图像。
+        """分类单个单元格图像.
 
-        Returns:
-            -3=旗, -2=雷, -1=未开, 0~8=数字
+        判决链: 旗 → 未开 → 空白 → 数字 → 雷
+        mss 截图为亮图(R≈176)，适用 HSV 阈值。
         """
         if cell_img is None or cell_img.size == 0:
             return CELL_UNOPENED
 
+        gray = cv2.cvtColor(cell_img, cv2.COLOR_BGR2GRAY)
         hsv = cv2.cvtColor(cell_img, cv2.COLOR_BGR2HSV)
-        h, w = cell_img.shape[:2]
-        m = max(1, min(h, w) // 6)
-        inner = (cell_img[m:-m, m:-m] if h > m * 2 and w > m * 2
-                 else cell_img)
+        hh, ww = cell_img.shape[:2]
+        m = max(1, min(hh, ww) // 6)
+        inner = cell_img[m:-m, m:-m] if hh > m * 2 and ww > m * 2 else cell_img
+        gray_in = gray[m:-m, m:-m] if hh > m * 2 and ww > m * 2 else gray
 
+        # 1. 旗帜 — 红色像素比例
         if self._has_flag(hsv):
             return CELL_FLAG
-        if self._is_unopened(hsv, cell_img):
+
+        # 2. 未打开 — 凸起按钮: 顶/左边比内部亮
+        if self._is_unopened(gray):
             return CELL_UNOPENED
+
+        # 3. 空白 — 均匀灰且无彩色
+        if gray_in.size > 0:
+            mu, sd = float(gray_in.mean()), float(gray_in.std())
+            if sd < 25 and not self._has_color(inner):
+                return 0
+
+        # 4. 数字 — 通道差值法
         n = self._detect_number(inner, hsv)
         if n >= 0:
             return n
-        if self._has_mine(inner):
+
+        # 5. 地雷 — 暗色区域
+        if gray_in.size > 0 and np.count_nonzero(gray_in < 50) / gray_in.size > 0.10:
             return CELL_MINE
+
         return CELL_UNOPENED
 
-    def _is_unopened(self, hsv: np.ndarray, bgr: np.ndarray) -> bool:
-        mask = cv2.inRange(hsv, self.UNOPENED_HSV_LOW, self.UNOPENED_HSV_HIGH)
-        ratio = np.count_nonzero(mask) / mask.size
-        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-        te = gray[0:1, :].mean() if gray.shape[0] > 0 else 0
-        le = gray[:, 0:1].mean() if gray.shape[1] > 0 else 0
-        return ratio > 0.4 or (ratio > 0.2 and (te > 180 or le > 180))
+    def _is_unopened(self, gray: np.ndarray) -> bool:
+        h, w = gray.shape
+        if h < 4 or w < 4:
+            return False
+        # 顶部2行 vs 内层2行
+        top = gray[0:2, 2:w-2].mean() if h >= 4 else 0
+        mid = gray[2:4, 2:w-2].mean() if h >= 6 else 0
+        return bool((top - mid) > 4)
 
     def _has_flag(self, hsv: np.ndarray) -> bool:
-        m1 = cv2.inRange(hsv, self.FLAG_LOW1, self.FLAG_HIGH1)
-        m2 = cv2.inRange(hsv, self.FLAG_LOW2, self.FLAG_HIGH2)
-        return np.count_nonzero(cv2.bitwise_or(m1, m2)) / m1.size > 0.08
+        m1 = cv2.inRange(hsv, np.array([0, 120, 80]), np.array([10, 255, 255]))
+        m2 = cv2.inRange(hsv, np.array([160, 120, 80]), np.array([180, 255, 255]))
+        return bool(np.count_nonzero(cv2.bitwise_or(m1, m2)) / m1.size > 0.05)
 
-    def _has_mine(self, bgr: np.ndarray) -> bool:
-        if bgr.size == 0:
-            return False
-        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-        if np.count_nonzero(gray < 40) / gray.size <= 0.05:
-            return False
-        edges = cv2.Canny(gray, 50, 150)
-        cnts, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL,
-                                    cv2.CHAIN_APPROX_SIMPLE)
-        for c in cnts:
-            a = cv2.contourArea(c)
-            if a > 5:
-                p = cv2.arcLength(c, True)
-                if p > 0 and 4 * np.pi * a / (p * p) > 0.5:
-                    return True
-        return False
+    def _has_color(self, bgr: np.ndarray) -> bool:
+        if bgr.size == 0: return False
+        r = bgr[:,:,2].astype(np.float32)
+        g = bgr[:,:,1].astype(np.float32)
+        b = bgr[:,:,0].astype(np.float32)
+        return bool(((np.abs(r-g)>25)|(np.abs(r-b)>25)|(np.abs(g-b)>25)).mean() > 0.005)
 
     def _detect_number(self, bgr: np.ndarray, hsv: np.ndarray) -> int:
-        if bgr.size == 0:
-            return -1
-        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-        m = gray.mean()
-
-        if 125 < m < 175 and gray.std() < 25:
-            return 0
-
-        r1 = cv2.inRange(hsv, self.RED_LOW1, self.RED_HIGH1)
-        r2 = cv2.inRange(hsv, self.RED_LOW2, self.RED_HIGH2)
-        rr = np.count_nonzero(cv2.bitwise_or(r1, r2)) / r1.size
-        br = np.count_nonzero(cv2.inRange(hsv, self.BLUE_LOW,
-                                          self.BLUE_HIGH)) / r1.size
-        gr = np.count_nonzero(cv2.inRange(hsv, self.GREEN_LOW,
-                                          self.GREEN_HIGH)) / r1.size
-        cr = np.count_nonzero(cv2.inRange(hsv, self.CYAN_LOW,
-                                          self.CYAN_HIGH)) / r1.size
-        blr = np.count_nonzero(gray < 45) / gray.size
-
-        if m < 100 and blr < 0.05:
-            return 8
-
-        tests = [(br, 0.02, 1), (gr, 0.02, 2), (rr, 0.02, 3),
-                 (br, 0.04, 4), (rr, 0.04, 5), (cr, 0.02, 6),
-                 (blr, 0.03, 7)]
-        best_n, best_c = -1, 0.01
-        for ratio, th, num in tests:
-            if ratio > th and ratio > best_c:
-                best_c = ratio
-                best_n = num
-        return best_n
+        if bgr.size == 0: return -1
+        r = bgr[:,:,2].astype(np.float32)
+        g = bgr[:,:,1].astype(np.float32)
+        b = bgr[:,:,0].astype(np.float32)
+        n = r.size
+        red_p = float(((r-g>25)&(r-b>25)).sum()/n)
+        blue_p = float(((b-r>20)&(b-g>15)).sum()/n)
+        green_p = float(((g-r>25)&(g-b>20)).sum()/n)
+        dark_p = float((cv2.cvtColor(bgr,cv2.COLOR_BGR2GRAY)<60).sum()/n)
+        tests = [(blue_p,0.01,1),(green_p,0.01,2),(red_p,0.01,3),
+                 (blue_p,0.05,4),(red_p,0.04,5),(dark_p,0.03,7),(dark_p,0.01,8)]
+        best,bc=-1,0.005
+        for px,th,num in tests:
+            if px>th and px>bc: bc=px;best=num
+        return best
 
     # ── 盘面解析 ─────────────────────────────────────────────
 

@@ -1,4 +1,4 @@
-"""屏幕捕获模块 - 使用 PrintWindow API 截取窗口画面（含遮挡场景）."""
+"""屏幕捕获模块 - 使用 mss 截取屏幕画面，PrintWindow 后备."""
 
 from typing import Optional
 import ctypes
@@ -54,48 +54,59 @@ class ScreenCapture:
     def find_game_window(self) -> bool:
         """查找扫雷 Arbiter 游戏窗口，返回是否找到.
 
-        跳过最小化窗口（PrintWindow 对最小化窗口可能返回黑屏）。
+        Arbiter 会打开多个同名窗口（统计窗+游戏窗+幽灵窗）。
+        取面积最大且尺寸合理的那个作为游戏主窗口。
+        跳过最小化窗口、0×0 幽灵窗口。
         """
         import pygetwindow as _gw
         windows = _gw.getWindowsWithTitle("")
+        candidates: list[tuple[int, int, dict]] = []  # [(area, hwnd, rect)]
+
         for win in windows:
-            title = win.title
+            title = win.title.strip()
+            w, h = win.width, win.height
+            if w <= 50 or h <= 50 or win.isMinimized:
+                continue
+            if w > 1200 or h > 1200:
+                continue
+
             for kw in self.WINDOW_TITLES:
-                if kw.lower() in title.lower():
-                    left, top = win.left, win.top
-                    w, h = win.width, win.height
-                    if w <= 0 or h <= 0:
-                        continue
-                    # 跳过最小化窗口
-                    if win.isMinimized:
-                        continue
-                    self._hwnd = win._hWnd
-                    self._window_rect = {
-                        "left": max(0, left),
-                        "top": max(0, top),
+                if kw.lower() == title.lower():
+                    area = w * h
+                    candidates.append((area, win._hWnd, {
+                        "left": max(0, win.left),
+                        "top": max(0, win.top),
                         "width": w,
                         "height": h,
-                    }
-                    return True
-        return False
+                    }))
+                    break
+
+        if not candidates:
+            return False
+
+        # 面积最大 = 游戏主窗口
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        _area, self._hwnd, self._window_rect = candidates[0]
+        return True
 
     @property
     def window_rect(self) -> Optional[dict]:
         return self._window_rect
 
+    @property
+    def hwnd(self) -> Optional[int]:
+        return self._hwnd
+
     # ── 截图（主入口）───────────────────────────────────────
 
     def capture(self) -> Optional[np.ndarray]:
-        """截取游戏窗口完整画面（BGR 格式 numpy 数组）。
+        """截取游戏窗口完整画面（BGR 格式）。
 
-        优先 PrintWindow（抗遮挡），失败回退 mss。
-        窗口最小化时，先尝试恢复再截取。
+        mss 主力（从屏幕像素读取），PrintWindow 后备。
         """
         if self._hwnd is None:
             if not self.find_game_window():
-                # 窗口可能最小化了，尝试恢复
                 if self._try_restore_minimized():
-                    # 恢复后重新获取窗口信息
                     if not self.find_game_window():
                         return None
                 else:
@@ -103,44 +114,36 @@ class ScreenCapture:
 
         img = None
 
-        if win32gui is not None and win32ui is not None:
-            img = self._capture_print_window()
-
-        if img is None and self._sct is not None and self._window_rect is not None:
+        if self._sct is not None and self._window_rect is not None:
             img = self._capture_mss()
+
+        if img is None and win32gui is not None and win32ui is not None:
+            img = self._capture_print_window()
 
         if img is not None:
             self._window_image = img
         return img
 
     def _try_restore_minimized(self) -> bool:
-        """尝试恢复最小化的游戏窗口."""
-        if win32gui is None:
-            return False
+        """恢复所有最小化的 Arbiter 窗口，然后重新查找最大窗口."""
         try:
-            # 查找所有窗口（包括最小化的）
             windows = gw.getWindowsWithTitle("")
+            restored = False
             for win in windows:
                 for kw in self.WINDOW_TITLES:
-                    if kw.lower() in win.title.lower():
+                    if kw.lower() == win.title.strip().lower():
                         if win.isMinimized:
                             win.restore()
-                            time.sleep(0.3)
-                            # 更新窗口矩形
-                            self._hwnd = win._hWnd
-                            self._window_rect = {
-                                "left": max(0, win.left),
-                                "top": max(0, win.top),
-                                "width": win.width,
-                                "height": win.height,
-                            }
-                            return True
+                            restored = True
+            if restored:
+                time.sleep(0.4)
+                return self.find_game_window()
         except Exception:
             pass
         return False
 
     def _capture_print_window(self) -> Optional[np.ndarray]:
-        """通过 PrintWindow API 截取窗口."""
+        """通过 PrintWindow API 截取窗口（线程安全）."""
         if win32gui is None or win32ui is None:
             return None
         hwnd = self._hwnd
@@ -251,11 +254,12 @@ class ScreenCapture:
     # ── 窗口激活 ─────────────────────────────────────────────
 
     def activate_window(self) -> None:
-        """将游戏窗口置于前台."""
-        if self._hwnd is not None:
+        """将游戏窗口置于前台（强制 SetForegroundWindow）."""
+        if win32gui is not None and self._hwnd is not None:
             try:
-                win = gw.Window(self._hwnd)
-                win.activate()
-                time.sleep(0.1)
+                if win32gui.IsIconic(self._hwnd):
+                    win32gui.ShowWindow(self._hwnd, 9)  # SW_RESTORE
+                win32gui.SetForegroundWindow(self._hwnd)
+                time.sleep(0.15)
             except Exception:
                 pass
