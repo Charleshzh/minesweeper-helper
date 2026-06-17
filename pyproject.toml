@@ -1,0 +1,28 @@
+[project]
+name = "minesweeper-helper"
+version = "0.1.0"
+description = "Minesweeper Arbiter 辅助程序 - 纯视觉方案扫雷概率分析工具"
+readme = "README.md"
+authors = [
+    { name = "ZiHao Huang", email = "huang-zi-hao@foxmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "opencv-python>=4.10.0",
+    "numpy>=2.0.0",
+    "mss>=10.0.0",
+    "Pillow>=10.4.0",
+    "textual>=1.0.0",
+    "pygetwindow>=0.0.9",
+    "pywin32>=308",
+]
+
+[project.scripts]
+minesweeper-helper = "minesweeper_helper.main:main"
+
+[build-system]
+requires = ["uv_build>=0.11.15,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+dev-dependencies = []
