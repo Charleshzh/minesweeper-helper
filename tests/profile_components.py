@@ -51,7 +51,7 @@ for _ in range(n):
 t_solver = (time.perf_counter() - t0) / n
 
 # render overlay
-from minesweeper_helper.tui.renderer_cv import render_board_overlay
+from minesweeper_helper.gui.renderer_cv import render_board_overlay
 board = Board(rows, cols, 40)
 int_states = [[int(c.value) for c in row] for row in cells]
 board.update_from_vision(int_states)

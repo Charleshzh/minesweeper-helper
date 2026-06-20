@@ -151,14 +151,14 @@ if board is not None:
 else:
     print("  ⏭ 跳过 (无棋盘)")
 
-# ── 步骤 9: TUI 状态 ────────────────────────────────────────
+# ── 步骤 9: GUI 状态 ────────────────────────────────────────
 print()
-print("【步骤 9】TUI 界面状态")
+print("【步骤 9】GUI 界面状态")
 try:
-    from minesweeper_helper.tui.app import MinesweeperTUI
-    print("  ✅ TUI 模块可用")
+    from minesweeper_helper.gui.overlay_window import OverlayWindow
+    print("  ✅ GUI 模块可用")
 except Exception as e:
-    print(f"  ❌ TUI 导入失败: {e}")
+    print(f"  ❌ GUI 导入失败: {e}")
 
 # ── 总结 ────────────────────────────────────────────────────
 print()

@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from ..solver.board import Board
-from ..tui.renderer_cv import render_board_overlay, draw_legend
+from .renderer_cv import render_board_overlay, draw_legend
 
 
 class OverlayWindow:
