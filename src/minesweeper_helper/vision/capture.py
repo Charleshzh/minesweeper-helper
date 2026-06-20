@@ -3,9 +3,10 @@
 from typing import Optional
 import ctypes
 import time
+
+import cv2
 import numpy as np
 from PIL import Image
-import pygetwindow as gw
 
 # ── Windows GDI 绑定 ────────────────────────────────────────
 try:
@@ -27,12 +28,7 @@ except ImportError:
 
 
 class ScreenCapture:
-    """屏幕捕获器 —— 使用 PrintWindow 截取窗口内容。
-
-    PrintWindow 可直接从窗口的绘制表面读取像素，
-    无论窗口是否被其他窗口遮挡或处于最小化状态。
-    如果 PrintWindow 不可用或失败，自动回退到 mss 屏幕截取。
-    """
+    """屏幕捕获器 —— 优先使用 mss 截取屏幕,mss 失败或被遮挡时回退到 PrintWindow."""
 
     WINDOW_TITLES = [
         "Minesweeper Arbiter",
@@ -41,6 +37,22 @@ class ScreenCapture:
     ]
 
     def __init__(self) -> None:
+        # 设置 DPI 感知,避免高 DPI 下窗口矩形与像素错位.
+        # 进程级设置,越早越好;类初始化时设置仍可能生效.
+        try:
+            # Windows 10 1607+ : PER_MONITOR_AWARE_V2
+            ctypes.windll.user32.SetProcessDpiAwarenessContext(-4)
+        except Exception:
+            try:
+                # Windows 8.1+ : PerMonitorDpiAware
+                ctypes.windll.shcore.SetProcessDpiAwareness(2)
+            except Exception:
+                try:
+                    # Windows Vista+ : System DPI Aware
+                    ctypes.windll.user32.SetProcessDPIAware()
+                except Exception:
+                    pass
+
         self._hwnd: Optional[int] = None
         self._window_rect: Optional[dict] = None
         self._window_image: Optional[np.ndarray] = None
@@ -48,6 +60,10 @@ class ScreenCapture:
         self._sct = None
         if _mss_lib is not None:
             self._sct = _mss_lib.mss()
+
+        # mss 连续失败计数, 超过阈值后下次优先 PrintWindow
+        self._mss_fail_count = 0
+        self._mss_fail_threshold = 3
 
     # ── 窗口查找 ─────────────────────────────────────────────
 
@@ -89,6 +105,24 @@ class ScreenCapture:
         _area, self._hwnd, self._window_rect = candidates[0]
         return True
 
+    def refresh_window_rect(self) -> bool:
+        """刷新已缓存窗口的矩形位置（窗口被拖动后更新坐标）."""
+        if self._hwnd is None:
+            return self.find_game_window()
+        if win32gui is not None:
+            try:
+                left, top, right, bottom = win32gui.GetWindowRect(self._hwnd)
+                self._window_rect = {
+                    "left": max(0, left),
+                    "top": max(0, top),
+                    "width": max(1, right - left),
+                    "height": max(1, bottom - top),
+                }
+                return True
+            except Exception:
+                pass
+        return self.find_game_window()
+
     @property
     def window_rect(self) -> Optional[dict]:
         return self._window_rect
@@ -99,10 +133,11 @@ class ScreenCapture:
 
     # ── 截图（主入口）───────────────────────────────────────
 
-    def capture(self) -> Optional[np.ndarray]:
+    def capture(self, prefer_mss: bool = True) -> Optional[np.ndarray]:
         """截取游戏窗口完整画面（BGR 格式）。
 
-        mss 主力（从屏幕像素读取），PrintWindow 后备。
+        mss 屏幕截取优先(快, 依赖窗口可见), PrintWindow 作为被遮挡/最小化时
+        的后备. 当 mss 连续失败超过阈值时会自动切换回 PrintWindow 优先.
         """
         if self._hwnd is None:
             if not self.find_game_window():
@@ -113,34 +148,61 @@ class ScreenCapture:
                     return None
 
         img = None
+        use_mss_first = prefer_mss and self._mss_fail_count < self._mss_fail_threshold
 
+        # mss 优先: 屏幕像素读取, 速度远快于 PrintWindow
+        if use_mss_first and self._sct is not None and self._window_rect is not None:
+            img = self._capture_mss()
+            if img is not None and not self._is_blank_or_empty(img):
+                self._mss_fail_count = 0
+                self._window_image = img
+                return img
+            self._mss_fail_count += 1
+
+        # PrintWindow 后备: 可截被遮挡/最小化窗口
+        if win32gui is not None and win32ui is not None:
+            img = self._capture_print_window()
+            if img is not None:
+                self._mss_fail_count = 0
+                self._window_image = img
+                return img
+
+        # 若 PrintWindow 失效(部分黑屏), 尝试激活窗口后重试
+        if self._try_make_visible():
+            if win32gui is not None and win32ui is not None:
+                img = self._capture_print_window()
+                if img is not None:
+                    self._mss_fail_count = 0
+                    self._window_image = img
+                    return img
+
+        # 最后再次尝试 mss(窗口刚被激活后可能可见)
         if self._sct is not None and self._window_rect is not None:
             img = self._capture_mss()
+            if img is not None:
+                self._window_image = img
+                return img
 
-        if img is None and win32gui is not None and win32ui is not None:
-            img = self._capture_print_window()
+        return None
 
-        if img is not None:
-            self._window_image = img
-        return img
-
-    def _try_restore_minimized(self) -> bool:
-        """恢复所有最小化的 Arbiter 窗口，然后重新查找最大窗口."""
+    def _try_make_visible(self) -> bool:
+        """尝试恢复/激活窗口，使 PrintWindow 能拿到完整内容。"""
+        if self._hwnd is None:
+            return False
         try:
-            windows = gw.getWindowsWithTitle("")
-            restored = False
-            for win in windows:
-                for kw in self.WINDOW_TITLES:
-                    if kw.lower() == win.title.strip().lower():
-                        if win.isMinimized:
-                            win.restore()
-                            restored = True
-            if restored:
-                time.sleep(0.4)
-                return self.find_game_window()
+            import win32con
+            # 恢复最小化
+            if ctypes.windll.user32.IsIconic(self._hwnd):
+                ctypes.windll.user32.ShowWindow(self._hwnd, win32con.SW_RESTORE)
+                time.sleep(0.05)
+            # 激活窗口(不强制抢焦点,但会把它带到前台)
+            ctypes.windll.user32.SetForegroundWindow(self._hwnd)
+            time.sleep(0.02)
+            # 刷新窗口矩形
+            self.find_game_window()
+            return True
         except Exception:
-            pass
-        return False
+            return False
 
     def _capture_print_window(self) -> Optional[np.ndarray]:
         """通过 PrintWindow API 截取窗口（线程安全）."""
@@ -192,7 +254,10 @@ class ScreenCapture:
                 1,
             )
             img = np.array(pil_img)
-            return img[:, :, ::-1].copy()  # RGB → BGR
+            img_bgr = img[:, :, ::-1].copy()  # RGB → BGR
+            if self._is_invalid_image(img_bgr):
+                return None
+            return img_bgr
 
         except Exception:
             return None
@@ -217,6 +282,74 @@ class ScreenCapture:
                     win32gui.ReleaseDC(hwnd, hwnd_dc)
                 except Exception:
                     pass
+
+    @staticmethod
+    def _is_blank_or_empty(img: np.ndarray) -> bool:
+        """轻量版图像有效性检查, 用于 mss 快速路径.
+
+        只做空/过小/全黑/全白/过暗/过亮判断, 避免完整的灰度转换与统计.
+        """
+        if img is None or img.size == 0:
+            return True
+        if img.dtype != np.uint8:
+            img = np.clip(img, 0, 255).astype(np.uint8)
+        if np.all(img < 10) or np.all(img > 250):
+            return True
+        mean = float(img.mean())
+        if mean < 20 or mean > 250:
+            return True
+        return False
+    @staticmethod
+    def _is_invalid_image(img: np.ndarray) -> bool:
+        """检测 PrintWindow 返回的无效图像（全黑/全白/过暗/接近单色/部分黑屏）."""
+        if img is None or img.size == 0:
+            return True
+        h, w = img.shape[:2]
+        if h == 0 or w == 0:
+            return True
+
+        # 统一转 uint8, 避免传入 int16/float 等导致 cvtColor 失败
+        if img.dtype != np.uint8:
+            img = np.clip(img, 0, 255).astype(np.uint8)
+
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        # 全黑或全白
+        if np.all(img < 10) or np.all(img > 250):
+            return True
+
+        # 整体过暗/过亮
+        mean_val = float(gray.mean())
+        if mean_val < 30 or mean_val > 245:
+            return True
+
+        # 有效 Arbiter 截图应有相当比例的浅灰背景
+        bright_ratio = np.count_nonzero(gray > 100) / (h * w)
+        if bright_ratio < 0.05:
+            return True
+
+        # 极暗像素占比过高
+        dark_ratio = np.count_nonzero(gray < 20) / (h * w)
+        if dark_ratio > 0.70:
+            return True
+
+        # 标准差极低（接近单色）
+        if gray.std() < 1.5:
+            return True
+
+        # 部分黑屏：右侧/底部大面积黑色
+        right_cols = int(w * 0.25)
+        bottom_rows = int(h * 0.25)
+        if right_cols > 0:
+            right_dark = np.count_nonzero(gray[:, -right_cols:] < 20) / max(1, h * right_cols)
+            if right_dark > 0.85:
+                return True
+        if bottom_rows > 0:
+            bottom_dark = np.count_nonzero(gray[-bottom_rows:, :] < 20) / max(1, bottom_rows * w)
+            if bottom_dark > 0.85:
+                return True
+
+        return False
+
 
     def _capture_mss(self) -> Optional[np.ndarray]:
         """mss 屏幕截取（后备）."""

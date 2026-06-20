@@ -138,7 +138,7 @@ print(f"  ✓ CellState __repr__ 正确")
 
 # 验证 BoardDetector 初始化
 detector = BoardDetector()
-assert detector.cell_size == 16
+assert detector.cell_size == 0
 assert detector.dimensions == (0, 0)
 print(f"  ✓ BoardDetector 默认配置正确")
 

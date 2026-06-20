@@ -1,4 +1,4 @@
-"""分类器验证脚本 - 对当前盘面逐格对比真实状态 vs 分类器预测.
+r"""分类器验证脚本 - 对当前盘面逐格对比真实状态 vs 分类器预测.
 
 用法:
     D:\python\mimesweeperHelper\.venv\Scripts\python.exe tests/verify_classifier.py
@@ -20,8 +20,30 @@ from minesweeper_helper.vision.detector import (
 )
 from minesweeper_helper.vision.counter_reader import CounterReader
 
-NAMES = {-5: "爆炸", -3: "旗", -2: "雷", -1: "·",
-         0:"0",1:"1",2:"2",3:"3",4:"4",5:"5",6:"6",7:"7",8:"8"}
+NAMES = {-5: "爆", -3: "旗", -2: "雷", -1: "··",
+         0:" 0",1:" 1",2:" 2",3:" 3",4:" 4",5:" 5",6:" 6",7:" 7",8:" 8"}
+
+# 紧凑单字符映射（用于棋盘输出）
+CHAR_MAP = {-5: "💥", -3: "🚩", -2: "💣", -1: "⬜",
+            0: "  ", 1: " 1", 2: " 2", 3: " 3", 4: " 4",
+            5: " 5", 6: " 6", 7: " 7", 8: " 8"}
+
+
+def _print_board(cells, rows: int, cols: int) -> None:
+    """打印识别到的棋盘，含行列标号."""
+    # 列标
+    col_header = "   " + "".join(f"{c:>2}" for c in range(cols))
+    print(col_header)
+    print("  ┌" + "─" * (cols * 2) + "┐")
+    for r in range(rows):
+        line = f"{r:2d}│"
+        for c in range(cols):
+            v = cells[r][c].value
+            line += CHAR_MAP.get(v, " ?")
+        line += f"│{r:2d}"
+        print(line)
+    print("  └" + "─" * (cols * 2) + "┘")
+    print(col_header)
 
 
 def main():
@@ -46,6 +68,11 @@ def main():
     from collections import Counter
     cnt = Counter(cs_.value for row in cells for cs_ in row)
     print(f"盘面分布: {dict(cnt)}")
+    print()
+
+    # ── 输出棋盘 ──
+    print("识别棋盘:")
+    _print_board(cells, rows, cols)
     print()
 
     # 逐格对比: 用 classify_cell 重新分类每个格子(排除未开格)

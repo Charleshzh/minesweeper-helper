@@ -1,6 +1,6 @@
 ;Minesweeper Arbiter (Version 0.52.3)
 ;Configuration File
-;Saved Thu, 18 jun 2026 at 06_34_54
+;Saved Sat, 20 jun 2026 at 00_47_31
 ;Read-only! Manual edition prohibited!
 
 [GLOBALS]
@@ -15,8 +15,8 @@ TextHistorySaveWins=0
 TextHistorySaveBlasts=0
 TextHistorySaveF2s=0
 LastPath="D:\PYTHON\MIMESWEEPERHELPER\ARBITER\"
-posMainX=52
-posMainY=37
+posMainX=870
+posMainY=224
 posCountersX=371
 posCountersY=95
 posProgressBarX=0
@@ -110,7 +110,7 @@ doCond=1
 [COUNTER]
 widthCr1=60
 widthCr2=68
-heightCr3=25
+heightCr3=26
 doShowCounters=0
 doShowCountersTitle=1
 doShowCntGreenBorder=1

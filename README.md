@@ -7,7 +7,8 @@
 - 🚀 **自动启动游戏**：一键启动 Minesweeper Arbiter
 - 👁️ **纯视觉识别**：通过屏幕截图 + OpenCV 分析盘面，无需内存读取
 - 🧮 **概率计算**：约束传播 + 组合枚举，精确计算每个未点开格的地雷概率
-- 🖥️ **TUI 显示**：基于 Textual 的终端界面，彩色概率热力图
+- 🖥️ **TUI 显示**：基于 Textual 的终端界面，彩色概率热力图（ASCII）
+- 🖼️ **OpenCV GUI**：启动后自动弹出窗口，在 Arbiter 截图上叠加概率与网格
 
 ## 项目结构
 
@@ -24,8 +25,10 @@ minesweeperHelper/
 │   ├── solver/
 │   │   ├── board.py       # 棋盘表示 + 约束管理
 │   │   └── solver.py      # 约束推理 + 概率计算
-│   └── tui/
-│       └── app.py         # Textual TUI 界面
+│   ├── tui/
+│   │   └── app.py         # Textual TUI 界面（ASCII 棋盘）
+│   └── gui/
+│       └── overlay_window.py  # OpenCV 截图叠加窗口
 └── arbiter/               # Minesweeper Arbiter 游戏文件
 ```
 
@@ -68,6 +71,13 @@ uv run python -m minesweeper_helper.main
 # 方式 2: 使用命令行入口
 uv run minesweeper-helper
 ```
+
+启动后会自动弹出 OpenCV 窗口，显示 Arbiter 棋盘截图并叠加概率信息。
+终端内仍保留 ASCII 棋盘和状态栏。
+
+- `g`：打开 / 关闭 OpenCV 叠加窗口
+- `q`：退出程序
+- 点击 OpenCV 窗口的 X 也会关闭叠加窗口（等效按 `g`）
 
 ## 概率颜色说明
 
