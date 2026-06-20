@@ -1,5 +1,7 @@
+from pathlib import Path
 import sys
-sys.path.insert(0, 'src')
+_project_root = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_project_root / "src"))
 import time
 from minesweeper_helper.vision.capture import ScreenCapture
 from minesweeper_helper.vision.detector import BoardDetector

@@ -1,6 +1,9 @@
 """对比 pygetwindow 和 win32gui 坐标 + 测试 mss 截图"""
-import sys, time
-sys.path.insert(0, "src")
+import sys
+from pathlib import Path
+_project_root = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_project_root / "src"))
+import time
 import pygetwindow as gw
 import win32gui
 import numpy as np

@@ -25,8 +25,8 @@ h, w = img.shape[:2]
 print(f"截图: {w}x{h}")
 
 # 保存截图
-cv2.imwrite(os.path.join(_project_root, "tests", "screenshot.png"), img)
-print("已保存: tests/screenshot.png")
+cv2.imwrite(os.path.join(_project_root, "data", "screenshot.png"), img)
+print("已保存: data/screenshot.png")
 
 gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 print(f"灰度: min={gray.min()} max={gray.max()} mean={gray.mean():.0f} std={gray.std():.0f}")

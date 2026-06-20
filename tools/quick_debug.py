@@ -1,6 +1,9 @@
 """快速调试网格检测"""
-import sys, cv2, numpy as np
-sys.path.insert(0, "src")
+import sys
+from pathlib import Path
+_project_root = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_project_root / "src"))
+import cv2, numpy as np
 from minesweeper_helper.vision.capture import ScreenCapture
 from minesweeper_helper.vision.detector import BoardDetector
 
@@ -11,8 +14,8 @@ img = c.capture()
 print("img:", img.shape, "mean R={:.0f}".format(img[:, :, 2].mean()))
 
 # 保存截图用于分析
-cv2.imwrite("d:/python/mimesweeperHelper/tests/debug_grid.png", img)
-print("saved d:/python/mimesweeperHelper/tests/debug_grid.png")
+cv2.imwrite(str(_project_root / "data" / "debug_grid.png"), img)
+print("saved data/debug_grid.png")
 
 d = BoardDetector()
 ok = d.find_grid(img)

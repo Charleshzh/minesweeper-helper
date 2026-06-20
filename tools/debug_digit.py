@@ -1,6 +1,9 @@
 """深度调试单个数字的 _recognize"""
-import sys, cv2, numpy as np
-sys.path.insert(0, "src")
+import sys
+from pathlib import Path
+_project_root = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_project_root / "src"))
+import cv2, numpy as np
 from minesweeper_helper.vision.capture import ScreenCapture
 from minesweeper_helper.vision.counter_reader import (
     _detect_red, _split_blocks, _recognize, _SEG_ROIS
@@ -47,5 +50,5 @@ for i, (s, e) in enumerate(blocks):
     print(f"  → _recognize: {result}")
     
     # 保存数字图像
-    cv2.imwrite(f"d:/python/mimesweeperHelper/tests/digit_{i}.png", digit)
-    print(f"  saved digit_{i}.png")
+    cv2.imwrite(str(_project_root / "data" / f"digit_{i}.png"), digit)
+    print(f"  saved data/digit_{i}.png")

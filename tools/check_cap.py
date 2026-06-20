@@ -36,8 +36,8 @@ if img is not None:
     print(f"capture: {img.shape[1]}x{img.shape[0]} R={img[:,:,2].mean():.0f}")
     bright = (img > 150).sum() / img.size * 100
     print(f"bright>150: {bright:.1f}%")
-    cv2.imwrite("d:/python/mimesweeperHelper/tests/cap_diag.png", img)
-    print("saved cap_diag.png")
+    cv2.imwrite(str(_project_root / "data" / "cap_diag.png"), img)
+    print("saved data/cap_diag.png")
 
 # Direct mss test
 import mss as mss_lib

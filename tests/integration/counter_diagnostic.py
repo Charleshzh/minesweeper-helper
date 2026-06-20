@@ -13,7 +13,7 @@
 import sys
 from pathlib import Path
 
-PROJ = Path(__file__).resolve().parent.parent
+PROJ = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJ / "src"))
 
 import cv2

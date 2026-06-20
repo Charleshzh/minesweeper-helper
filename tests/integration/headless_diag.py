@@ -2,7 +2,7 @@
 
 import sys, os, time
 
-_project_root = os.path.dirname(os.path.dirname(__file__))
+_project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 sys.path.insert(0, os.path.join(_project_root, "src"))
 
 print("=" * 65)

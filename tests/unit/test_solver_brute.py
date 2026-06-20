@@ -182,5 +182,9 @@ def main() -> int:
     return 0 if all_ok else 1
 
 
+def test_solver_brute() -> None:
+    assert main() == 0
+
+
 if __name__ == "__main__":
     sys.exit(main())

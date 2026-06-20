@@ -1,5 +1,8 @@
 """快速盘面检查"""
-import sys; sys.path.insert(0, "src")
+import sys
+from pathlib import Path
+_project_root = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_project_root / "src"))
 from collections import Counter
 from minesweeper_helper.vision.capture import ScreenCapture
 from minesweeper_helper.vision.detector import BoardDetector

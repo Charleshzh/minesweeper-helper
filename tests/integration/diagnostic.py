@@ -4,7 +4,7 @@ import sys
 import os
 
 # 确保能找到 src 下的包 (editable install 已处理, 此处作为后备)
-_project_root = os.path.dirname(os.path.dirname(__file__))
+_project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 sys.path.insert(0, os.path.join(_project_root, "src"))
 
 import numpy as np
@@ -156,7 +156,7 @@ print("测试 4: 游戏启动器路径验证")
 print("=" * 60)
 
 import os
-project_root = os.path.dirname(os.path.dirname(__file__))
+project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 exe_path = os.path.join(project_root, "arbiter", "ms_arbiter.exe")
 exists = os.path.exists(exe_path)
 print(f"  EXE 路径: {exe_path}")

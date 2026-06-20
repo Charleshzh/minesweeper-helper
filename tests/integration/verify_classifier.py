@@ -8,7 +8,7 @@ r"""分类器验证脚本 - 对当前盘面逐格对比真实状态 vs 分类器
 
 import sys
 from pathlib import Path
-PROJ = Path(__file__).resolve().parent.parent
+PROJ = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJ / "src"))
 
 import cv2
